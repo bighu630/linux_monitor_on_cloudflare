@@ -12,6 +12,14 @@
 
 ## 1. 自动构建并发布 Linux Rust 包 (`release.yml`)
 
+```mermaid
+flowchart LR
+    Tag["git push tag v*<br/>或手动 workflow_dispatch"] --> X64["Build x86_64-unknown-linux-musl<br/>单测 + 静态编译 + tar.gz"]
+    Tag --> ARM64["Build aarch64-unknown-linux-musl<br/>静态编译 + tar.gz"]
+    X64 --> Pub["Publish GitHub Release<br/>汇总产物 + 生成 SHA256SUMS.txt"]
+    ARM64 --> Pub
+```
+
 ### 1.1 构建特性与产物说明
 
 为了让 Linux 监控 Agent 尽可能小、零外部依赖、适配所有 Linux 发行版，发布流水线采用以下策略：

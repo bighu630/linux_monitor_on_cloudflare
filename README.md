@@ -10,22 +10,24 @@
 
 ## 架构概览
 
-```text
-┌──────────────────────────────┐        HTTPS Outbound         ┌────────────────────────────────────┐
-│  Linux Server(s)             │  POST /api/agent/report       │  Cloudflare Worker (wrangler)      │
-│  linux-monitor-agent (Rust)  │ ────────────────────────────► │  - /api/agent/*  (AGENT_TOKEN)     │
-│  - /proc & statvfs 指标采集   │ ◄──────────────────────────── │  - /api/hosts/*  (DASHBOARD_TOKEN) │
-│  - journalctl/dmesg/file 查询 │   返回待执行的日志查询任务       │  - Static Assets (worker/public/)  │
-│  - 无需开放任何入站端口        │  POST /api/agent/log-result   │  - Cron Trigger  (自动清理过期数据)  │
-└──────────────────────────────┘ ────────────────────────────► └─────────────────┬──────────────────┘
-                                                                                 │
-                                                                                 ▼
-                                                               ┌────────────────────────────────────┐
-                                                               │  Cloudflare D1 (SQLite)            │
-                                                               │  - hosts        节点元数据与在线状态  │
-                                                               │  - metrics      历史监控时序指标     │
-                                                               │  - log_queries  日志查询任务与历史   │
-                                                               └────────────────────────────────────┘
+```mermaid
+flowchart LR
+    subgraph Linux["Linux Server(s)"]
+        Agent["linux-monitor-agent (Rust)<br/>• /proc & statvfs 指标采集<br/>• journalctl / dmesg / file 日志查询<br/>• 纯出站 HTTPS，无需开放入站端口"]
+    end
+
+    subgraph CF["Cloudflare"]
+        Worker["Cloudflare Worker (wrangler)<br/>• /api/agent/* (AGENT_TOKEN)<br/>• /api/hosts/* & /api/logs/* (DASHBOARD_TOKEN)<br/>• Static Assets (worker/public/)<br/>• Cron Trigger (每 6 小时清理过期数据)"]
+        D1[("Cloudflare D1 (SQLite)<br/>• hosts：节点元数据与在线状态<br/>• metrics：历史监控时序指标<br/>• log_queries：日志查询任务与历史")]
+    end
+
+    Browser["浏览器前端监控面板<br/>实时状态 / 历史趋势 / 远程日志"]
+
+    Agent -- "POST /api/agent/report<br/>上报指标" --> Worker
+    Worker -- "返回待执行日志查询任务<br/>(report 顺带 / GET /api/agent/poll)" --> Agent
+    Agent -- "POST /api/agent/log-result<br/>回传日志输出" --> Worker
+    Worker <--> D1
+    Browser <--> |"HTTPS 访问面板与查询 API"| Worker
 ```
 
 ## 核心功能
@@ -41,24 +43,19 @@
 
 ## 目录结构
 
-```text
-.
-├── agent/                          # Rust 轻量 Linux Agent
-│   ├── Cargo.toml
-│   └── src/                        # main.rs / config.rs / metrics.rs / logs.rs / client.rs
-├── worker/                         # Cloudflare Worker + D1 + 前端静态页面
-│   ├── wrangler.toml               # Wrangler 部署配置
-│   ├── migrations/0001_init.sql    # D1 数据库表结构
-│   ├── src/                        # Worker TypeScript 源码
-│   ├── test/                       # Vitest 单元测试
-│   └── public/                     # 前端监控面板 (HTML/CSS/JS)
-├── deploy/                         # systemd service 单元文件与环境变量模板
-├── scripts/install-agent.sh        # Linux 一键安装脚本
-├── .github/workflows/              # CI、Linux Rust 自动发版、Worker 部署工作流
-└── docs/
-    ├── cloudflare-wrangler.md      # Cloudflare Wrangler 完整部署手册
-    └── github-actions.md           # GitHub Actions 自动构建与发版文档
-```
+| 路径 | 说明 |
+|------|------|
+| `agent/` | Rust 轻量 Linux Agent（`Cargo.toml` 及 `src/{main,config,metrics,logs,client}.rs`） |
+| `worker/` | Cloudflare Worker + D1 + 前端静态页面 |
+| `worker/wrangler.toml` | Wrangler 部署与 D1 / Assets / Cron 配置 |
+| `worker/migrations/0001_init.sql` | Cloudflare D1 数据库初始化迁移 SQL |
+| `worker/src/` & `worker/test/` | Worker TypeScript 后端源码与 Vitest 单元测试 |
+| `worker/public/` | 前端监控面板（`index.html`、`styles.css`、`app.js`） |
+| `deploy/` | `systemd` 服务单元文件与环境变量模板 |
+| `scripts/install-agent.sh` | Linux 一键安装脚本 |
+| `.github/workflows/` | CI、Linux Rust 静态包自动发版、Worker 部署工作流 |
+| `docs/cloudflare-wrangler.md` | Cloudflare Wrangler 完整部署手册 |
+| `docs/github-actions.md` | GitHub Actions 自动构建与发版文档 |
 
 ---
 
