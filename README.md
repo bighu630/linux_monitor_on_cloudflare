@@ -149,6 +149,6 @@ git push origin v0.1.0
 ## 安全设计说明
 
 - **恒定时间 Token 校验**：Worker 对 `AGENT_TOKEN` 与 `DASHBOARD_TOKEN` 均使用 SHA-256 哈希后的恒定时间比较。
-- **防命令注入**：Rust Agent 不调用任何 `sh -c`，所有日志命令参数（`unit`、`since`、`level`）均做严格字符集与防 flag 注入校验。
+- **防命令注入与资源防滥用**：Rust Agent 不调用任何 `sh -c`，所有日志命令参数（`unit`、`since`、`level`）均做严格校验；子进程强制 **10 秒执行超时自动查杀** 与 **4 MiB stdout 内存上限**，支持通过 `MONITOR_LOG_SOURCES` / `--disable-logs` 按主机粒度开关日志源。
 - **文件日志沙箱**：`file` 模式对目标路径做 `canonicalize` 解析，强制校验其位于 `MONITOR_LOG_ALLOW_DIRS`（默认 `/var/log`）白名单内，杜绝 `../` 路径穿越。
 - **systemd 资源与权限隔离**：自带 `MemoryMax=32M`、`CPUQuota=10%`、`ProtectSystem=strict` 等 systemd 安全加固配置。

@@ -38,7 +38,13 @@ fn process_queries(cfg: &Config, client: &ApiClient, queries: Vec<LogQueryReques
             "[agent] executing log query id={} source={}",
             q.id, q.source
         );
-        let res = logs::execute_query(&cfg.host_id, &q, &cfg.allow_log_dirs, cfg.log_max_bytes);
+        let res = logs::execute_query(
+            &cfg.host_id,
+            &q,
+            &cfg.allow_log_sources,
+            &cfg.allow_log_dirs,
+            cfg.log_max_bytes,
+        );
         if let Err(err) = client.send_log_result(&res) {
             eprintln!("[agent] failed to submit log query {}: {}", q.id, err);
         }

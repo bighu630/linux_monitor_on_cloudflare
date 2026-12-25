@@ -12,6 +12,7 @@ pub struct Config {
     pub host_name: String,
     pub report_interval_secs: u64,
     pub poll_interval_secs: u64,
+    pub allow_log_sources: Vec<String>,
     pub allow_log_dirs: Vec<PathBuf>,
     pub log_max_bytes: usize,
     pub tags: Vec<String>,
@@ -73,13 +74,26 @@ impl Config {
         let mut log_max_bytes = get_val("MONITOR_LOG_MAX_BYTES")
             .and_then(|v| v.parse::<usize>().ok())
             .unwrap_or(64 * 1024);
+        let mut allow_log_sources: Vec<String> = get_val("MONITOR_LOG_SOURCES")
+            .map(|v| parse_log_sources(&v))
+            .unwrap_or_else(|| {
+                vec![
+                    "journalctl".to_string(),
+                    "dmesg".to_string(),
+                    "file".to_string(),
+                ]
+            });
         let mut allow_log_dirs: Vec<PathBuf> = get_val("MONITOR_LOG_ALLOW_DIRS")
             .map(|v| {
-                v.split(',')
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(PathBuf::from)
-                    .collect()
+                if v.trim().eq_ignore_ascii_case("none") {
+                    Vec::new()
+                } else {
+                    v.split(',')
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(PathBuf::from)
+                        .collect()
+                }
             })
             .unwrap_or_else(|| vec![PathBuf::from("/var/log")]);
         let mut tags: Vec<String> = get_val("MONITOR_TAGS")
@@ -129,6 +143,14 @@ impl Config {
                     poll_interval_secs = raw
                         .parse::<u64>()
                         .map_err(|_| format!("invalid --poll-interval '{}'", raw))?;
+                }
+                "--allow-log-sources" => {
+                    i += 1;
+                    let raw = args.get(i).ok_or("missing value for --allow-log-sources")?;
+                    allow_log_sources = parse_log_sources(raw);
+                }
+                "--disable-logs" => {
+                    allow_log_sources.clear();
                 }
                 "--allow-log-dir" => {
                     i += 1;
@@ -197,12 +219,25 @@ impl Config {
             host_name,
             report_interval_secs,
             poll_interval_secs,
+            allow_log_sources,
             allow_log_dirs,
             log_max_bytes,
             tags,
             once,
         })
     }
+}
+
+fn parse_log_sources(raw: &str) -> Vec<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+        return Vec::new();
+    }
+    trimmed
+        .split(',')
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| matches!(s.as_str(), "journalctl" | "dmesg" | "file"))
+        .collect()
 }
 
 fn parse_env_file(content: &str, out: &mut std::collections::HashMap<String, String>) {
@@ -300,6 +335,8 @@ OPTIONS:
         --host-name <NAME>     Display hostname (MONITOR_HOST_NAME)
         --interval <SECS>      Metrics report interval, min 5s (default: 30)
         --poll-interval <SECS> Log query poll interval, 0=report-only (default: 10)
+        --allow-log-sources <S> Enabled log sources: journalctl,dmesg,file or none (MONITOR_LOG_SOURCES)
+        --disable-logs         Disable all remote log queries
         --allow-log-dir <DIR>  Allowlisted directory for file log queries (default: /var/log)
         --log-max-bytes <N>    Max log output bytes per query (default: 65536)
         --tags <A,B>           Comma-separated host tags (MONITOR_TAGS)
