@@ -84,9 +84,7 @@ impl MetricsCollector {
             at: Instant::now(),
         });
         let proc_collector = ProcessCollector::new(prev_cpu.map(|c| c.total));
-        let cpu_cores = std::thread::available_parallelism()
-            .map(|n| n.get() as u32)
-            .unwrap_or(1);
+        let cpu_cores = detect_cpu_cores();
         Self {
             prev_cpu,
             prev_net,
@@ -96,9 +94,7 @@ impl MetricsCollector {
     }
 
     pub fn host_info(&self, cfg: &Config) -> HostInfo {
-        let cpu_cores = std::thread::available_parallelism()
-            .map(|n| n.get() as u32)
-            .unwrap_or(1);
+        let cpu_cores = self.cpu_cores;
         let mem = read_memory_info();
         HostInfo {
             id: cfg.host_id.clone(),
@@ -526,6 +522,43 @@ fn read_disks() -> Vec<DiskMetric> {
     out
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_proc_stat_cpu_cores(content: &str) -> Option<u32> {
+    let count = content
+        .lines()
+        .filter(|line| {
+            let Some(rest) = line.strip_prefix("cpu") else {
+                return false;
+            };
+            let Some((digits, _)) = rest.split_once(char::is_whitespace) else {
+                return false;
+            };
+            !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+        })
+        .count();
+    if count > 0 {
+        Some(count as u32)
+    } else {
+        None
+    }
+}
+
+fn detect_cpu_cores() -> u32 {
+    #[cfg(target_os = "linux")]
+    if let Ok(content) = fs::read_to_string("/proc/stat") {
+        if let Some(cores) = parse_proc_stat_cpu_cores(&content) {
+            return cores;
+        }
+    }
+    let n = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
+    if n > 0 {
+        return n as u32;
+    }
+    std::thread::available_parallelism()
+        .map(|n| n.get() as u32)
+        .unwrap_or(1)
+}
+
 fn detect_os() -> String {
     if let Ok(content) = fs::read_to_string("/etc/os-release") {
         if let Some(name) = parse_os_release(&content) {
@@ -623,5 +656,22 @@ docker0: 9999 99 0 0 0 0 0 0 8888 88 0 0 0 0 0 0
     fn test_parse_os_release() {
         let raw = "NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 24.04.1 LTS\"\n";
         assert_eq!(parse_os_release(raw).as_deref(), Some("Ubuntu 24.04.1 LTS"));
+    }
+
+    #[test]
+    fn test_parse_proc_stat_cpu_cores() {
+        let raw = "cpu  100 0 50 850
+cpu0 50 0 25 425
+cpu1 50 0 25 425
+intr 123
+";
+        assert_eq!(parse_proc_stat_cpu_cores(raw), Some(2));
+        assert_eq!(
+            parse_proc_stat_cpu_cores(
+                "cpu  100 0 50 850
+"
+            ),
+            None
+        );
     }
 }
