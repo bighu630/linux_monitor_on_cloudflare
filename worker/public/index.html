@@ -83,6 +83,7 @@
           <div class="host-banner-actions">
             <div class="tab-bar" role="tablist">
               <button type="button" class="tab active" data-tab="overview" role="tab" aria-selected="true">监控指标</button>
+              <button type="button" class="tab" data-tab="processes" role="tab" aria-selected="false">进程 Top 50</button>
               <button type="button" class="tab" data-tab="logs" role="tab" aria-selected="false">日志查询</button>
             </div>
             <button type="button" class="btn btn-danger-ghost" id="btn-delete-host" title="删除此节点及历史数据">
@@ -187,6 +188,45 @@
               <span class="chart-sub" id="disk-summary-meta"></span>
             </header>
             <div class="disk-list" id="disk-list"></div>
+          </section>
+        </div>
+
+        <!-- Processes Top 50 Tab -->
+        <div id="tab-processes" class="hidden">
+          <section class="panel-card">
+            <header class="panel-header procs-header">
+              <div>
+                <h3 class="chart-title">进程资源 Top 50</h3>
+                <p class="chart-sub" id="procs-meta">等待加载最近一次采集的 CPU / 内存 Top 50 进程快照</p>
+              </div>
+              <div class="procs-controls">
+                <div class="segmented" id="procs-mode" role="group" aria-label="排序维度">
+                  <button type="button" data-mode="cpu" class="active">CPU Top 50</button>
+                  <button type="button" data-mode="mem">内存 Top 50</button>
+                </div>
+                <input type="search" class="procs-search" id="procs-search" placeholder="筛选 PID / 用户 / 进程名 / 命令" />
+              </div>
+            </header>
+
+            <div class="procs-table-wrap">
+              <table class="data-table procs-table">
+                <thead>
+                  <tr>
+                    <th class="col-rank">#</th>
+                    <th class="col-pid">PID</th>
+                    <th class="col-user">用户</th>
+                    <th class="col-name">进程名</th>
+                    <th class="col-state">状态</th>
+                    <th class="col-cpu">CPU %</th>
+                    <th class="col-mem">内存 (RSS / %)</th>
+                    <th class="col-cmd">命令行</th>
+                  </tr>
+                </thead>
+                <tbody id="procs-tbody">
+                  <tr><td colspan="8" class="empty-hint">暂无进程数据</td></tr>
+                </tbody>
+              </table>
+            </div>
           </section>
         </div>
 

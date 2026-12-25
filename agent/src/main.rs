@@ -2,6 +2,7 @@ mod client;
 mod config;
 mod logs;
 mod metrics;
+mod procs;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { extractBearerToken, timingSafeEqual, verifyAgentAuth, verifyDashboardAuth } from '../src/auth';
-import { resolveRangeConfig } from '../src/db';
+import { resolveRangeConfig, sanitizeProcessList } from '../src/db';
 import { handleApiRequest } from '../src/index';
 import type { Env } from '../src/types';
 
@@ -117,5 +117,40 @@ describe('API routing & validation', () => {
       makeMockEnv(),
     );
     expect(res.status).toBe(400);
+  });
+});
+
+describe('top processes sanitization', () => {
+  it('caps process list at 50 and sanitizes fields', () => {
+    const raw = Array.from({ length: 70 }, (_, i) => ({
+      pid: i + 1,
+      name: `proc-${i + 1}`,
+      user: 'root',
+      state: 'R',
+      cpu_percent: 12.345,
+      mem_bytes: 1048576,
+      mem_percent: 3.456,
+      cmdline: '/usr/bin/demo --flag',
+    }));
+    const list = sanitizeProcessList(raw, 50);
+    expect(list).toHaveLength(50);
+    expect(list[0]).toEqual({
+      pid: 1,
+      name: 'proc-1',
+      user: 'root',
+      state: 'R',
+      cpu_percent: 12.3,
+      mem_bytes: 1048576,
+      mem_percent: 3.46,
+      cmdline: '/usr/bin/demo --flag',
+    });
+  });
+
+  it('requires dashboard auth for /api/hosts/:id/processes when DASHBOARD_TOKEN is set', async () => {
+    const res = await handleApiRequest(
+      new Request('https://example.com/api/hosts/node-1/processes'),
+      makeMockEnv({ DASHBOARD_TOKEN: 'dash-secret' }),
+    );
+    expect(res.status).toBe(401);
   });
 });

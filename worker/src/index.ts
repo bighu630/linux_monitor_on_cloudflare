@@ -6,6 +6,7 @@ import {
   createLogQuery,
   deleteHost,
   getHostMetrics,
+  getHostProcesses,
   getLogQuery,
   listHostsWithLatest,
   listLogQueries,
@@ -118,6 +119,17 @@ export async function handleApiRequest(request: Request, env: Env): Promise<Resp
     const range = url.searchParams.get('range');
     const data = await getHostMetrics(env.DB, hostId, range);
     return json({ host_id: hostId, ...data });
+  }
+
+  // GET /api/hosts/:id/processes
+  const procsMatch = /^\/api\/hosts\/([^/]+)\/processes$/.exec(path);
+  if (method === 'GET' && procsMatch) {
+    const hostId = decodeURIComponent(procsMatch[1]);
+    const data = await getHostProcesses(env.DB, hostId);
+    if (!data) {
+      return json({ error: 'Host not found' }, 404);
+    }
+    return json(data);
   }
 
   // GET / POST /api/hosts/:id/logs

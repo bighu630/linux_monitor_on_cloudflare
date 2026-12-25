@@ -6,6 +6,7 @@ use std::fs;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use crate::config::{Config, AGENT_VERSION};
+use crate::procs::{ProcessCollector, ProcessMetric};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct HostInfo {
@@ -50,6 +51,8 @@ pub struct MetricsSnapshot {
     pub uptime_secs: u64,
     pub procs_running: u32,
     pub procs_total: u32,
+    pub top_cpu: Vec<ProcessMetric>,
+    pub top_mem: Vec<ProcessMetric>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -68,6 +71,8 @@ struct NetSample {
 pub struct MetricsCollector {
     prev_cpu: Option<CpuSample>,
     prev_net: Option<NetSample>,
+    proc_collector: ProcessCollector,
+    cpu_cores: u32,
 }
 
 impl MetricsCollector {
@@ -78,7 +83,16 @@ impl MetricsCollector {
             tx_bytes: tx,
             at: Instant::now(),
         });
-        Self { prev_cpu, prev_net }
+        let proc_collector = ProcessCollector::new(prev_cpu.map(|c| c.total));
+        let cpu_cores = std::thread::available_parallelism()
+            .map(|n| n.get() as u32)
+            .unwrap_or(1);
+        Self {
+            prev_cpu,
+            prev_net,
+            proc_collector,
+            cpu_cores,
+        }
     }
 
     pub fn host_info(&self, cfg: &Config) -> HostInfo {
@@ -105,7 +119,8 @@ impl MetricsCollector {
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
 
-        let cpu_percent = match read_cpu_sample() {
+        let curr_cpu = read_cpu_sample();
+        let cpu_percent = match curr_cpu {
             Some(curr) => {
                 let pct = match self.prev_cpu {
                     Some(prev) => compute_cpu_percent(prev, curr),
@@ -149,6 +164,9 @@ impl MetricsCollector {
         };
 
         let uptime_secs = read_uptime_secs();
+        let (top_cpu, top_mem) =
+            self.proc_collector
+                .collect(curr_cpu.map(|c| c.total), self.cpu_cores, mem.mem_total);
 
         MetricsSnapshot {
             ts,
@@ -170,6 +188,8 @@ impl MetricsCollector {
             uptime_secs,
             procs_running,
             procs_total,
+            top_cpu,
+            top_mem,
         }
     }
 }

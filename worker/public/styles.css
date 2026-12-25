@@ -971,3 +971,104 @@ body {
     text-align: left;
   }
 }
+
+/* Top 50 Processes */
+.procs-header {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.procs-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.procs-search {
+  padding: 6px 10px;
+  min-width: 220px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+.procs-search:focus {
+  outline: 2px solid var(--series-1);
+  outline-offset: -1px;
+}
+
+.procs-table-wrap {
+  max-height: 640px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.procs-table th,
+.procs-table td {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.procs-table .col-rank,
+.procs-table .col-user,
+.procs-table .col-name,
+.procs-table .col-state,
+.procs-table .col-cmd {
+  text-align: left;
+}
+
+.procs-table .col-rank {
+  color: var(--text-secondary);
+  width: 40px;
+}
+
+.procs-table .col-name {
+  font-weight: 600;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.procs-table .col-cmd {
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.proc-bar-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 112px;
+}
+
+.proc-bar-track {
+  width: 54px;
+  height: 6px;
+  background: var(--surface-2);
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.proc-bar-fill {
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+
+.proc-bar-fill.cpu {
+  background: var(--series-1);
+}
+
+.proc-bar-fill.mem {
+  background: var(--series-2);
+}

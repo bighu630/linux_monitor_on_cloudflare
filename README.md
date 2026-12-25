@@ -33,6 +33,7 @@ flowchart LR
 ## 核心功能
 
 - **实时状态与历史趋势**：CPU 使用率、内存与 Swap 使用率、系统负载（1m/5m/15m）、网络吞吐（RX/TX）、磁盘各挂载点占用、运行时间与进程数。
+- **进程资源 Top 50**：每次上报采集按 **CPU 降序 Top 50** 与按 **内存 RSS 降序 Top 50** 的进程快照（含 PID、用户、状态、CPU%、内存占用与命令行），支持面板内实时切换与关键词筛选。
 - **多时间维度自动降采样**：支持 `1H` / `6H` / `24H` / `7D` / `30D` 历史视图，长周期自动按时间桶在 D1 中聚合，图表清晰流畅。
 - **交互式可视化前端**：纯原生轻量 SVG 图表（支持浅色/深色主题切换、悬停十字准星与详细提示、一键切换数据表格视图）。
 - **安全远程日志查询**：
@@ -45,10 +46,10 @@ flowchart LR
 
 | 路径 | 说明 |
 |------|------|
-| `agent/` | Rust 轻量 Linux Agent（`Cargo.toml` 及 `src/{main,config,metrics,logs,client}.rs`） |
+| `agent/` | Rust 轻量 Linux Agent（`Cargo.toml` 及 `src/{main,config,metrics,procs,logs,client}.rs`） |
 | `worker/` | Cloudflare Worker + D1 + 前端静态页面 |
 | `worker/wrangler.toml` | Wrangler 部署与 D1 / Assets / Cron 配置 |
-| `worker/migrations/0001_init.sql` | Cloudflare D1 数据库初始化迁移 SQL |
+| `worker/migrations/` | Cloudflare D1 数据库迁移 SQL（`0001_init.sql`、`0002_top_processes.sql`） |
 | `worker/src/` & `worker/test/` | Worker TypeScript 后端源码与 Vitest 单元测试 |
 | `worker/public/` | 前端监控面板（`index.html`、`styles.css`、`app.js`） |
 | `deploy/` | `systemd` 服务单元文件与环境变量模板 |

@@ -1,6 +1,7 @@
 import type {
   DiskMetric,
   HostInfoPayload,
+  HostProcessesView,
   HostWithLatest,
   LogQueryAgentTask,
   LogQueryParams,
@@ -9,6 +10,7 @@ import type {
   MetricRange,
   MetricSeriesPoint,
   MetricsPayload,
+  ProcessMetric,
 } from './types';
 
 const RANGE_CONFIG: Record<MetricRange, { windowSecs: number; bucketSecs: number }> = {
@@ -44,6 +46,28 @@ function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
+export function sanitizeProcessList(raw: unknown, limit = 50): ProcessMetric[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ProcessMetric[] = [];
+  for (const item of raw) {
+    if (out.length >= limit) break;
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const pid = Math.max(0, Math.floor(Number(r.pid) || 0));
+    out.push({
+      pid,
+      name: String(r.name ?? '').slice(0, 64),
+      user: String(r.user ?? '').slice(0, 32),
+      state: String(r.state ?? '').slice(0, 4),
+      cpu_percent: Math.max(0, Math.round((Number(r.cpu_percent) || 0) * 10) / 10),
+      mem_bytes: Math.max(0, Math.floor(Number(r.mem_bytes) || 0)),
+      mem_percent: Math.max(0, Math.round((Number(r.mem_percent) || 0) * 100) / 100),
+      cmdline: String(r.cmdline ?? '').slice(0, 180),
+    });
+  }
+  return out;
+}
+
 export async function upsertHostAndInsertMetric(
   db: D1Database,
   host: HostInfoPayload,
@@ -58,13 +82,18 @@ export async function upsertHostAndInsertMetric(
 
   const tagsJson = JSON.stringify(Array.isArray(host.tags) ? host.tags.slice(0, 16) : []);
   const disksJson = JSON.stringify(Array.isArray(m.disks) ? m.disks.slice(0, 32) : []);
+  const hasProcs = Array.isArray(m.top_cpu) || Array.isArray(m.top_mem);
+  const topCpuJson = JSON.stringify(sanitizeProcessList(m.top_cpu, 50));
+  const topMemJson = JSON.stringify(sanitizeProcessList(m.top_mem, 50));
+  const topProcsTs = hasProcs ? metricTs : 0;
 
   const upsertHost = db
     .prepare(
       `INSERT INTO hosts (
         id, name, os, kernel, arch, cpu_cores, mem_total_bytes,
-        agent_version, ip_address, tags_json, last_seen_at, created_at
-      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)
+        agent_version, ip_address, tags_json, last_seen_at, created_at,
+        top_cpu_json, top_mem_json, top_procs_ts
+      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?13, ?14)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         os = excluded.os,
@@ -75,7 +104,10 @@ export async function upsertHostAndInsertMetric(
         agent_version = excluded.agent_version,
         ip_address = excluded.ip_address,
         tags_json = excluded.tags_json,
-        last_seen_at = excluded.last_seen_at`,
+        last_seen_at = excluded.last_seen_at,
+        top_cpu_json = CASE WHEN excluded.top_procs_ts > 0 THEN excluded.top_cpu_json ELSE hosts.top_cpu_json END,
+        top_mem_json = CASE WHEN excluded.top_procs_ts > 0 THEN excluded.top_mem_json ELSE hosts.top_mem_json END,
+        top_procs_ts = CASE WHEN excluded.top_procs_ts > 0 THEN excluded.top_procs_ts ELSE hosts.top_procs_ts END`,
     )
     .bind(
       host.id,
@@ -89,6 +121,9 @@ export async function upsertHostAndInsertMetric(
       ipAddress,
       tagsJson,
       now,
+      topCpuJson,
+      topMemJson,
+      topProcsTs,
     );
 
   const insertMetric = db
@@ -483,4 +518,25 @@ export async function cleanupOldData(
       )
       .bind(now, staleCutoff),
   ]);
+}
+
+export async function getHostProcesses(
+  db: D1Database,
+  hostId: string,
+): Promise<HostProcessesView | null> {
+  const row = await db
+    .prepare(
+      `SELECT id, top_cpu_json, top_mem_json, top_procs_ts
+       FROM hosts
+       WHERE id = ?1`,
+    )
+    .bind(hostId)
+    .first<Record<string, unknown>>();
+  if (!row) return null;
+  return {
+    host_id: String(row.id),
+    ts: Number(row.top_procs_ts) || 0,
+    top_cpu: safeJsonParse<ProcessMetric[]>(row.top_cpu_json as string, []),
+    top_mem: safeJsonParse<ProcessMetric[]>(row.top_mem_json as string, []),
+  };
 }

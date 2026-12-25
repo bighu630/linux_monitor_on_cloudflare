@@ -28,6 +28,24 @@ export interface DiskMetric {
   percent: number;
 }
 
+export interface ProcessMetric {
+  pid: number;
+  name: string;
+  user: string;
+  state: string;
+  cpu_percent: number;
+  mem_bytes: number;
+  mem_percent: number;
+  cmdline: string;
+}
+
+export interface HostProcessesView {
+  host_id: string;
+  ts: number;
+  top_cpu: ProcessMetric[];
+  top_mem: ProcessMetric[];
+}
+
 export interface MetricsPayload {
   ts?: number;
   cpu_percent: number;
@@ -48,6 +66,8 @@ export interface MetricsPayload {
   uptime_secs: number;
   procs_running?: number;
   procs_total?: number;
+  top_cpu?: ProcessMetric[];
+  top_mem?: ProcessMetric[];
 }
 
 export interface ReportPayload {

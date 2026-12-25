@@ -13,6 +13,9 @@
     refreshTimer: null,
     metricsPoints: [],
     tableMode: { cpu: false, mem: false, load: false, net: false },
+    processesData: { ts: 0, top_cpu: [], top_mem: [] },
+    procsMode: 'cpu',
+    procsSearch: '',
     logQueries: [],
     activeLogQueryId: null,
     logPollTimer: null,
@@ -306,6 +309,8 @@
       );
       state.metricsPoints = res.points || [];
       renderCharts();
+    } else if (state.tab === 'processes') {
+      await loadProcesses();
     } else {
       await loadLogHistory();
     }
@@ -564,6 +569,81 @@
     hit.addEventListener('touchend', hideHover);
   }
 
+  // ---------------- Top 50 Processes ----------------
+  async function loadProcesses() {
+    if (!state.selectedHostId) return;
+    const data = await apiFetch(
+      `/api/hosts/${encodeURIComponent(state.selectedHostId)}/processes`,
+    );
+    state.processesData = {
+      ts: Number(data.ts) || 0,
+      top_cpu: Array.isArray(data.top_cpu) ? data.top_cpu : [],
+      top_mem: Array.isArray(data.top_mem) ? data.top_mem : [],
+    };
+    renderProcesses();
+  }
+
+  function renderProcesses() {
+    const tbody = $('procs-tbody');
+    const list = state.procsMode === 'mem' ? state.processesData.top_mem : state.processesData.top_cpu;
+    const ts = state.processesData.ts;
+    const q = state.procsSearch.trim().toLowerCase();
+
+    const filtered = q
+      ? list.filter((p) => {
+          return (
+            String(p.pid).includes(q) ||
+            (p.user || '').toLowerCase().includes(q) ||
+            (p.name || '').toLowerCase().includes(q) ||
+            (p.cmdline || '').toLowerCase().includes(q)
+          );
+        })
+      : list;
+
+    const modeLabel = state.procsMode === 'mem' ? '内存 (RSS)' : 'CPU';
+    $('procs-meta').textContent = ts
+      ? `按 ${modeLabel} 降序 Top ${list.length} · 采样时间 ${formatFullTime(ts)}${q ? ` · 匹配 ${filtered.length} 条` : ''}`
+      : '暂无进程快照（请确认节点运行支持 Top 50 进程的 Agent 版本）';
+
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-hint">${list.length ? '无匹配的进程' : '暂无进程数据'}</td></tr>`;
+      return;
+    }
+
+    const maxCpu = Math.max(100, ...filtered.map((p) => Number(p.cpu_percent) || 0));
+    const maxMemPct = Math.max(1, ...filtered.map((p) => Number(p.mem_percent) || 0));
+
+    tbody.innerHTML = filtered
+      .map((p, idx) => {
+        const cpu = Number(p.cpu_percent) || 0;
+        const memPct = Number(p.mem_percent) || 0;
+        const cpuBarW = Math.min(100, (cpu / maxCpu) * 100);
+        const memBarW = Math.min(100, (memPct / maxMemPct) * 100);
+        return `
+          <tr>
+            <td class="col-rank">${idx + 1}</td>
+            <td class="col-pid">${p.pid}</td>
+            <td class="col-user">${escapeHtml(p.user || '—')}</td>
+            <td class="col-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</td>
+            <td class="col-state">${escapeHtml(p.state || '—')}</td>
+            <td class="col-cpu">
+              <span class="proc-bar-cell">
+                <span>${cpu.toFixed(1)}%</span>
+                <span class="proc-bar-track"><span class="proc-bar-fill cpu" style="width:${cpuBarW.toFixed(1)}%"></span></span>
+              </span>
+            </td>
+            <td class="col-mem">
+              <span class="proc-bar-cell">
+                <span>${formatBytes(p.mem_bytes)} (${memPct.toFixed(1)}%)</span>
+                <span class="proc-bar-track"><span class="proc-bar-fill mem" style="width:${memBarW.toFixed(1)}%"></span></span>
+              </span>
+            </td>
+            <td class="col-cmd" title="${escapeHtml(p.cmdline || p.name)}">${escapeHtml(p.cmdline || p.name)}</td>
+          </tr>`;
+      })
+      .join('');
+  }
+
   // ---------------- Log Querying ----------------
   function syncLogFormFields() {
     const src = $('log-source').value;
@@ -720,6 +800,7 @@
           b.setAttribute('aria-selected', String(active));
         });
         $('tab-overview').classList.toggle('hidden', target !== 'overview');
+        $('tab-processes').classList.toggle('hidden', target !== 'processes');
         $('tab-logs').classList.toggle('hidden', target !== 'logs');
         loadSelectedHostData();
       });
@@ -754,6 +835,21 @@
       await apiFetch(`/api/hosts/${encodeURIComponent(h.id)}`, { method: 'DELETE' });
       state.selectedHostId = null;
       await loadHosts();
+    });
+
+    // Top 50 Processes mode & search
+    $('procs-mode').querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $('procs-mode').querySelectorAll('button').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.procsMode = btn.getAttribute('data-mode') || 'cpu';
+        renderProcesses();
+      });
+    });
+
+    $('procs-search').addEventListener('input', (e) => {
+      state.procsSearch = e.target.value || '';
+      renderProcesses();
     });
 
     // Log query form
