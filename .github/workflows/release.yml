@@ -60,11 +60,15 @@ jobs:
           file "${BIN_PATH}"
           ls -lh "${BIN_PATH}"
 
-          mkdir -p dist
+          mkdir -p dist stage
           cp "${BIN_PATH}" "dist/${BIN_NAME}-${{ matrix.target }}"
-          tar -C "agent/target/${{ matrix.target }}/release" \
+          cp "${BIN_PATH}" "stage/${BIN_NAME}"
+          cp deploy/linux-monitor-agent.service stage/
+          cp deploy/agent.env.example stage/
+          tar -C stage \
             -czf "dist/${BIN_NAME}-${{ matrix.target }}.tar.gz" \
-            "${BIN_NAME}"
+            "${BIN_NAME}" linux-monitor-agent.service agent.env.example
+          rm -rf stage
 
           # Record human-readable size for release notes
           SIZE="$(du -h "${BIN_PATH}" | awk '{print $1}')"

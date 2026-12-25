@@ -5,7 +5,7 @@ set -euo pipefail
 #   curl -fsSL https://raw.githubusercontent.com/<OWNER>/<REPO>/main/scripts/install-agent.sh | \
 #     sudo REPO="<OWNER>/<REPO>" MONITOR_SERVER_URL="https://xxx.workers.dev" MONITOR_TOKEN="xxx" bash
 
-REPO="${REPO:-}"
+REPO="${REPO:-bighu630/linux_monitor_on_cloudflare}"
 VERSION="${VERSION:-latest}"
 INSTALL_BIN="/usr/local/bin/linux-monitor-agent"
 CONFIG_DIR="/etc/linux-monitor"
@@ -66,8 +66,10 @@ if command -v systemctl >/dev/null 2>&1; then
   cat > "${SERVICE_FILE}" <<'UNIT'
 [Unit]
 Description=Linux Monitor Agent (Cloudflare Workers)
+Documentation=https://github.com/bighu630/linux_monitor_on_cloudflare
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -75,6 +77,9 @@ EnvironmentFile=/etc/linux-monitor/agent.env
 ExecStart=/usr/local/bin/linux-monitor-agent
 Restart=always
 RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=linux-monitor-agent
 MemoryMax=32M
 CPUQuota=10%
 TasksMax=16
@@ -82,6 +87,9 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
+ReadOnlyPaths=-/var/log
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYSLOG
+AmbientCapabilities=
 
 [Install]
 WantedBy=multi-user.target

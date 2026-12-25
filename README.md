@@ -91,8 +91,8 @@ npm run deploy
 当你推送过 `v*` 标签生成 Release 后，在目标 Linux 主机上执行：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<OWNER>/<REPO>/main/scripts/install-agent.sh | \
-  sudo REPO="<OWNER>/<REPO>" \
+curl -fsSL https://raw.githubusercontent.com/bighu630/linux_monitor_on_cloudflare/main/scripts/install-agent.sh | \
+  sudo REPO="bighu630/linux_monitor_on_cloudflare" \
        MONITOR_SERVER_URL="https://linux-monitor.<your-subdomain>.workers.dev" \
        MONITOR_TOKEN="<你的-AGENT_TOKEN>" \
        bash
@@ -120,6 +120,17 @@ sudo systemctl enable --now linux-monitor-agent
 # 查看运行日志
 journalctl -u linux-monitor-agent -f
 ```
+
+#### systemd 常用控制命令（`deploy/linux-monitor-agent.service`）
+
+| 操作 | 命令 |
+|------|------|
+| 设置开机自启并立即启动 | `sudo systemctl enable --now linux-monitor-agent` |
+| 查看服务状态 | `sudo systemctl status linux-monitor-agent` |
+| 修改配置后重启 | `sudo systemctl restart linux-monitor-agent` |
+| 停止服务 | `sudo systemctl stop linux-monitor-agent` |
+| 取消开机自启 | `sudo systemctl disable linux-monitor-agent` |
+| 实时查看运行日志 | `journalctl -u linux-monitor-agent -f` |
 
 ### 第三步：通过 GitHub Actions 自动构建发版
 
