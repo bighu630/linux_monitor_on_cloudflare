@@ -1,0 +1,29 @@
+[Unit]
+Description=Linux Monitor Agent (Cloudflare Workers)
+Documentation=https://github.com/OWNER/REPO
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/linux-monitor/agent.env
+ExecStart=/usr/local/bin/linux-monitor-agent
+Restart=always
+RestartSec=5
+
+# 低资源占用限制
+MemoryMax=32M
+CPUQuota=10%
+TasksMax=16
+
+# 安全加固（允许只读读取 /proc、/var/log 与 journald）
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/var/log
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYSLOG
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

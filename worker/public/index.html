@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Linux Monitor · Cloudflare</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="viz-root">
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" />
+            <path d="M8 21h8M12 17v4M6 11l3-3 3 3 4-4 2 2" />
+          </svg>
+        </span>
+        <div>
+          <h1 class="brand-title">Linux Monitor</h1>
+          <span class="brand-sub">Cloudflare Workers + D1</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="segmented" id="range-selector" role="group" aria-label="时间范围">
+        <button type="button" data-range="1h">1H</button>
+        <button type="button" data-range="6h" class="active">6H</button>
+        <button type="button" data-range="24h">24H</button>
+        <button type="button" data-range="7d">7D</button>
+        <button type="button" data-range="30d">30D</button>
+      </div>
+
+      <button type="button" class="btn btn-ghost" id="btn-autorefresh" title="自动刷新（30秒）" aria-pressed="true">
+        <span class="pulse-dot" id="autorefresh-dot"></span>
+        <span>自动刷新</span>
+      </button>
+
+      <button type="button" class="btn btn-ghost" id="btn-refresh" title="立即刷新">
+        刷新
+      </button>
+
+      <button type="button" class="btn btn-ghost" id="btn-theme" title="切换浅色 / 深色主题">
+        主题
+      </button>
+
+      <button type="button" class="btn btn-ghost hidden" id="btn-logout" title="退出登录">
+        退出
+      </button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="主机列表">
+      <div class="sidebar-header">
+        <span class="sidebar-title">节点列表</span>
+        <span class="sidebar-count" id="host-count">0 / 0 在线</span>
+      </div>
+      <div class="host-list" id="host-list">
+        <div class="empty-hint">正在加载主机列表...</div>
+      </div>
+    </aside>
+
+    <main class="main" id="main-content">
+      <div id="empty-state" class="empty-card hidden">
+        <h2>暂无监控节点</h2>
+        <p>在你的 Linux 服务器上启动轻量 Rust Agent 后，主机状态与历史指标将自动上报到 Cloudflare D1。</p>
+        <pre class="code-snippet">linux-monitor-agent \
+  --server https://your-worker.workers.dev \
+  --token YOUR_AGENT_TOKEN</pre>
+      </div>
+
+      <div id="host-detail" class="hidden">
+        <section class="host-banner">
+          <div class="host-banner-info">
+            <div class="host-title-row">
+              <h2 id="detail-name">—</h2>
+              <span class="status-badge" id="detail-status"></span>
+            </div>
+            <div class="host-meta" id="detail-meta"></div>
+          </div>
+          <div class="host-banner-actions">
+            <div class="tab-bar" role="tablist">
+              <button type="button" class="tab active" data-tab="overview" role="tab" aria-selected="true">监控指标</button>
+              <button type="button" class="tab" data-tab="logs" role="tab" aria-selected="false">日志查询</button>
+            </div>
+            <button type="button" class="btn btn-danger-ghost" id="btn-delete-host" title="删除此节点及历史数据">
+              删除节点
+            </button>
+          </div>
+        </section>
+
+        <!-- Overview Tab -->
+        <div id="tab-overview">
+          <section class="kpi-grid" id="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-label">CPU 使用率</div>
+              <div class="kpi-value" id="kpi-cpu">—</div>
+              <div class="kpi-sub" id="kpi-cpu-sub">—</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">内存使用</div>
+              <div class="kpi-value" id="kpi-mem">—</div>
+              <div class="kpi-sub" id="kpi-mem-sub">—</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">磁盘占用</div>
+              <div class="kpi-value" id="kpi-disk">—</div>
+              <div class="kpi-sub" id="kpi-disk-sub">—</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">系统负载 (1/5/15m)</div>
+              <div class="kpi-value" id="kpi-load">—</div>
+              <div class="kpi-sub" id="kpi-load-sub">—</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">网络吞吐</div>
+              <div class="kpi-value" id="kpi-net">—</div>
+              <div class="kpi-sub" id="kpi-net-sub">—</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">运行时间</div>
+              <div class="kpi-value" id="kpi-uptime">—</div>
+              <div class="kpi-sub" id="kpi-uptime-sub">—</div>
+            </article>
+          </section>
+
+          <section class="charts-grid">
+            <article class="chart-card" data-chart="cpu">
+              <header class="chart-header">
+                <div>
+                  <h3 class="chart-title">CPU 使用率</h3>
+                  <p class="chart-sub">单位：百分比 (%)</p>
+                </div>
+                <button type="button" class="btn-mini view-toggle" data-target="cpu">表格</button>
+              </header>
+              <div class="chart-body" id="chart-cpu"></div>
+            </article>
+
+            <article class="chart-card" data-chart="mem">
+              <header class="chart-header">
+                <div>
+                  <h3 class="chart-title">内存与 Swap 使用率</h3>
+                  <p class="chart-sub">单位：百分比 (%)</p>
+                </div>
+                <div class="chart-header-right">
+                  <div class="legend" id="legend-mem"></div>
+                  <button type="button" class="btn-mini view-toggle" data-target="mem">表格</button>
+                </div>
+              </header>
+              <div class="chart-body" id="chart-mem"></div>
+            </article>
+
+            <article class="chart-card" data-chart="load">
+              <header class="chart-header">
+                <div>
+                  <h3 class="chart-title">系统平均负载</h3>
+                  <p class="chart-sub">Load Average (1m / 5m / 15m)</p>
+                </div>
+                <div class="chart-header-right">
+                  <div class="legend" id="legend-load"></div>
+                  <button type="button" class="btn-mini view-toggle" data-target="load">表格</button>
+                </div>
+              </header>
+              <div class="chart-body" id="chart-load"></div>
+            </article>
+
+            <article class="chart-card" data-chart="net">
+              <header class="chart-header">
+                <div>
+                  <h3 class="chart-title">网络吞吐速率</h3>
+                  <p class="chart-sub">入站 (RX) 与出站 (TX)</p>
+                </div>
+                <div class="chart-header-right">
+                  <div class="legend" id="legend-net"></div>
+                  <button type="button" class="btn-mini view-toggle" data-target="net">表格</button>
+                </div>
+              </header>
+              <div class="chart-body" id="chart-net"></div>
+            </article>
+          </section>
+
+          <section class="panel-card">
+            <header class="panel-header">
+              <h3 class="chart-title">磁盘挂载点</h3>
+              <span class="chart-sub" id="disk-summary-meta"></span>
+            </header>
+            <div class="disk-list" id="disk-list"></div>
+          </section>
+        </div>
+
+        <!-- Logs Tab -->
+        <div id="tab-logs" class="hidden">
+          <section class="panel-card">
+            <header class="panel-header">
+              <div>
+                <h3 class="chart-title">远程日志查询</h3>
+                <p class="chart-sub">查询任务通过 Cloudflare D1 下发至 Linux Rust Agent 执行并回传结果（无需开放入站端口）</p>
+              </div>
+            </header>
+
+            <form class="log-form" id="log-form">
+              <div class="form-row">
+                <label class="field">
+                  <span>日志源</span>
+                  <select id="log-source">
+                    <option value="journalctl">journalctl (systemd 日志)</option>
+                    <option value="dmesg">dmesg (内核日志)</option>
+                    <option value="file">文件 (/var/log/...)</option>
+                  </select>
+                </label>
+
+                <label class="field" id="field-unit">
+                  <span>Systemd Unit（可选）</span>
+                  <input type="text" id="log-unit" placeholder="例如 nginx, sshd, docker" />
+                </label>
+
+                <label class="field hidden" id="field-path">
+                  <span>日志文件路径</span>
+                  <input type="text" id="log-path" placeholder="例如 /var/log/syslog" value="/var/log/syslog" />
+                </label>
+
+                <label class="field" id="field-since">
+                  <span>起始时间（可选）</span>
+                  <select id="log-since">
+                    <option value="">不限</option>
+                    <option value="15 min ago">最近 15 分钟</option>
+                    <option value="1 hour ago" selected>最近 1 小时</option>
+                    <option value="6 hours ago">最近 6 小时</option>
+                    <option value="24 hours ago">最近 24 小时</option>
+                  </select>
+                </label>
+
+                <label class="field" id="field-level">
+                  <span>最低级别（可选）</span>
+                  <select id="log-level">
+                    <option value="">全部</option>
+                    <option value="err">err 及以上</option>
+                    <option value="warning">warning 及以上</option>
+                    <option value="info">info 及以上</option>
+                  </select>
+                </label>
+
+                <label class="field field-sm">
+                  <span>返回行数</span>
+                  <input type="number" id="log-lines" min="10" max="2000" value="100" />
+                </label>
+
+                <label class="field">
+                  <span>关键词过滤（可选）</span>
+                  <input type="text" id="log-grep" placeholder="不区分大小写，例如 error" />
+                </label>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="btn-run-log">执行日志查询</button>
+                <span class="form-hint" id="log-form-status"></span>
+              </div>
+            </form>
+          </section>
+
+          <section class="logs-split">
+            <article class="panel-card log-history-card">
+              <header class="panel-header">
+                <h3 class="chart-title">历史查询记录</h3>
+                <button type="button" class="btn-mini" id="btn-reload-logs">刷新</button>
+              </header>
+              <div class="log-history-list" id="log-history-list">
+                <div class="empty-hint">暂无日志查询记录</div>
+              </div>
+            </article>
+
+            <article class="panel-card log-viewer-card">
+              <header class="panel-header">
+                <div>
+                  <h3 class="chart-title" id="log-viewer-title">查询输出</h3>
+                  <p class="chart-sub" id="log-viewer-meta">选择左侧记录或发起新查询</p>
+                </div>
+                <div class="viewer-actions">
+                  <button type="button" class="btn-mini" id="btn-copy-log">复制</button>
+                  <button type="button" class="btn-mini" id="btn-download-log">下载</button>
+                </div>
+              </header>
+              <pre class="log-output" id="log-output">等待查询...</pre>
+            </article>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Auth Modal (only shown when DASHBOARD_TOKEN is enabled) -->
+  <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <form class="modal-card" id="auth-form">
+      <h2 id="auth-title">面板访问验证</h2>
+      <p class="chart-sub">当前 Cloudflare Worker 已启用 <code>DASHBOARD_TOKEN</code> 保护，请输入访问令牌。</p>
+      <label class="field">
+        <span>访问令牌 (DASHBOARD_TOKEN)</span>
+        <input type="password" id="auth-token-input" autocomplete="current-password" required placeholder="输入令牌" />
+      </label>
+      <div class="auth-error hidden" id="auth-error"></div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">登录</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="chart-tooltip hidden" id="chart-tooltip" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

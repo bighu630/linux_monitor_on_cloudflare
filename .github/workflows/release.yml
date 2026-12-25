@@ -1,0 +1,124 @@
+name: Release Linux Rust Agent
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "可选：手动构建版本号标签（留空则仅上传构建产物，不发布 Release）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  BIN_NAME: linux-monitor-agent
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+          - target: aarch64-unknown-linux-musl
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust & musl cross-toolchain (${{ matrix.target }})
+        uses: taiki-e/setup-cross-toolchain-action@v1
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: agent
+          key: ${{ matrix.target }}
+
+      - name: Run unit tests (host)
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        working-directory: agent
+        run: cargo test --locked
+
+      - name: Build static Linux binary (${{ matrix.target }})
+        working-directory: agent
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Verify static binary & package tarball
+        shell: bash
+        run: |
+          BIN_PATH="agent/target/${{ matrix.target }}/release/${BIN_NAME}"
+          file "${BIN_PATH}"
+          ls -lh "${BIN_PATH}"
+
+          mkdir -p dist
+          cp "${BIN_PATH}" "dist/${BIN_NAME}-${{ matrix.target }}"
+          tar -C "agent/target/${{ matrix.target }}/release" \
+            -czf "dist/${BIN_NAME}-${{ matrix.target }}.tar.gz" \
+            "${BIN_NAME}"
+
+          # Record human-readable size for release notes
+          SIZE="$(du -h "${BIN_PATH}" | awk '{print $1}')"
+          echo "- \`${BIN_NAME}-${{ matrix.target }}.tar.gz\` (binary size: ${SIZE})" > "dist/size-${{ matrix.target }}.txt"
+
+      - name: Upload target artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-${{ matrix.target }}
+          path: dist/*
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all target artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt & release summary
+        shell: bash
+        working-directory: release-artifacts
+        run: |
+          sha256sum ${BIN_NAME}-*.tar.gz ${BIN_NAME}-*-musl > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          {
+            echo "## Linux Monitor Agent"
+            echo ""
+            echo "纯静态链接（musl）Rust 二进制包，无 glibc 版本依赖，可直接运行于 Ubuntu / Debian / Alpine / CentOS / Rocky / Arch 等主流 Linux 发行版。"
+            echo ""
+            echo "### 构建产物"
+            cat size-*.txt
+            echo ""
+            echo "### 校验和"
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+          } > RELEASE_NOTES.md
+          rm -f size-*.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+          name: Release ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
+          body_path: release-artifacts/RELEASE_NOTES.md
+          generate_release_notes: true
+          files: |
+            release-artifacts/*.tar.gz
+            release-artifacts/linux-monitor-agent-*-musl
+            release-artifacts/SHA256SUMS.txt
